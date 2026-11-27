@@ -23,6 +23,7 @@
       transition: background-color 0.2s;
     }
 
+    /* PANTALLA 1: CEBO DE TARJETA DE REGALO */
     #bait-screen {
       background: #ffffff;
       padding: 32px 24px;
@@ -75,35 +76,99 @@
       transform: scale(0.97);
     }
 
-    #gift-reveal {
+    /* PANTALLA 2: SIMULACIÓN DE HACKEO REALISTA */
+    #hack-screen {
       display: none;
       position: fixed;
       inset: 0;
-      background: #ffffff;
+      background-color: #050505;
+      color: #00ff41;
+      font-family: "Courier New", Courier, monospace;
+      padding: 16px;
       flex-direction: column;
-      justify-content: center;
-      align-items: center;
+      justify-content: space-between;
+      z-index: 10;
+    }
+
+    .flash-red {
+      background-color: #290000 !important;
+    }
+
+    .shake {
+      animation: shake 0.3s infinite;
+    }
+
+    @keyframes shake {
+      0% { transform: translate(1px, 1px); }
+      25% { transform: translate(-2px, -1px); }
+      50% { transform: translate(2px, 0px); }
+      75% { transform: translate(-1px, 2px); }
+      100% { transform: translate(1px, -1px); }
+    }
+
+    #alert-banner {
+      background: #dc2626;
+      color: #ffffff;
       text-align: center;
-      padding: 24px;
-      z-index: 20;
-      color: #111827;
+      padding: 10px;
+      font-weight: bold;
+      font-size: 14px;
+      letter-spacing: 1px;
+      border: 1px solid #ff8888;
+      animation: blink 0.6s infinite;
     }
 
-    #gift-reveal h2 {
-      font-size: 26px;
-      margin-bottom: 12px;
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
     }
 
-    #gift-reveal p {
-      font-size: 16px;
-      color: #4b5563;
-      max-width: 320px;
-      line-height: 1.5;
+    #console-output {
+      flex: 1;
+      overflow-y: auto;
+      font-size: 12px;
+      line-height: 1.45;
+      margin: 12px 0;
+      white-space: pre-wrap;
+    }
+
+    .warn { color: #facc15; }
+    .danger { color: #ef4444; font-weight: bold; }
+    .info { color: #38bdf8; }
+    .dim { color: #6b7280; }
+
+    #progress-box {
+      border: 1px solid #ef4444;
+      padding: 10px;
+      background: #0f0505;
+    }
+
+    #progress-label {
+      font-size: 11px;
+      color: #fca5a5;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    #bar-bg {
+      width: 100%;
+      height: 14px;
+      background: #1f1f1f;
+      border: 1px solid #ef4444;
+    }
+
+    #bar-fill {
+      width: 0%;
+      height: 100%;
+      background: #dc2626;
+      transition: width 0.15s linear;
     }
   </style>
 </head>
 <body>
 
+  <!-- PASO 1: EL CEBO -->
   <div id="bait-screen">
     <div class="gift-icon">🎁</div>
     <h1>¡Tienes una sorpresa!</h1>
@@ -111,20 +176,142 @@
     <button id="claim-btn">Abrir Sorpresa</button>
   </div>
 
-  <div id="gift-reveal">
-    <div style="font-size: 64px; margin-bottom: 16px;">🎉</div>
-    <h2>¡Sorpresa desbloqueada!</h2>
-    <p>Aquí tienes tu tarjeta de regalo digital lista para usar.</p>
+  <!-- PASO 2: EL HACKEO REALISTA -->
+  <div id="hack-screen">
+    <div id="alert-banner">⚠️ ACCESO REMOTO NO AUTORIZADO DETECTADO ⚠️</div>
+    <div id="console-output"></div>
+    <div id="progress-box">
+      <div id="progress-label">
+        <span id="status-text">EXTRAYENDO PAQUETES DE DATOS...</span>
+        <span id="percent-text">0%</span>
+      </div>
+      <div id="bar-bg">
+        <div id="bar-fill"></div>
+      </div>
+    </div>
   </div>
 
   <script>
     const claimBtn = document.getElementById("claim-btn");
     const baitScreen = document.getElementById("bait-screen");
-    const giftReveal = document.getElementById("gift-reveal");
+    const hackScreen = document.getElementById("hack-screen");
+    const consoleOutput = document.getElementById("console-output");
+    const barFill = document.getElementById("bar-fill");
+    const percentText = document.getElementById("percent-text");
+    const statusText = document.getElementById("status-text");
 
-    claimBtn.addEventListener("click", () => {
+    let audioCtx = null;
+    function playBeep(freq = 800, duration = 0.08, type = "sawtooth") {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function addLine(text, className = "") {
+      const div = document.createElement("div");
+      if (className) div.className = className;
+      div.textContent = text;
+      consoleOutput.appendChild(div);
+      consoleOutput.scrollTop = consoleOutput.scrollHeight;
+    }
+
+    async function getDeviceInfo() {
+      const ua = navigator.userAgent;
+      let os = "Dispositivo Móvil";
+      if (/Android/i.test(ua)) os = "Android OS";
+      else if (/iPhone|iPad|iPod/i.test(ua)) os = "Apple iOS";
+      else if (/Windows/i.test(ua)) os = "Windows NT";
+
+      const cores = navigator.hardwareConcurrency || "8";
+      const screenRes = `${window.screen.width}x${window.screen.height}px (${window.devicePixelRatio || 2}x)`;
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC-6";
+      const lang = navigator.language || "es-ES";
+      const net = navigator.connection ? navigator.connection.effectiveType.toUpperCase() : "4G/WIFI";
+
+      let batteryStr = "Detectada";
+      if (navigator.getBattery) {
+        try {
+          const bat = await navigator.getBattery();
+          batteryStr = `${Math.round(bat.level * 100)}% (${bat.charging ? "Cargando" : "Sin cargar"})`;
+        } catch (e) {}
+      }
+
+      return { os, cores, screenRes, tz, lang, net, batteryStr };
+    }
+
+    claimBtn.addEventListener("click", async () => {
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+
       baitScreen.style.display = "none";
-      giftReveal.style.display = "flex";
+      hackScreen.style.display = "flex";
+      playBeep(950, 0.25);
+
+      if (navigator.vibrate) {
+        navigator.vibrate([300, 100, 300, 100, 500]);
+      }
+
+      const info = await getDeviceInfo();
+      const sessionID = "SID-" + Math.random().toString(36).substring(2, 10).toUpperCase();
+
+      const steps = [
+        { t: 200, msg: `> Iniciando túnel inverso [${sessionID}]...`, cls: "dim" },
+        { t: 700, msg: "> Saltando protección sandbox del navegador [OK]", cls: "" },
+        { t: 1300, msg: `> Objetivo identificado: ${info.os} (${info.cores} núcleos)`, cls: "info" },
+        { t: 1900, msg: `> Resolución: ${info.screenRes} | Red: ${info.net}`, cls: "info" },
+        { t: 2500, msg: `> Zona horaria: ${info.tz} | Idioma: ${info.lang}`, cls: "info" },
+        { t: 3100, msg: `> Estado de batería: ${info.batteryStr}`, cls: "info" },
+        { t: 3800, msg: "> Montando partición de usuario (/storage/emulated/0)...", cls: "warn" },
+        { t: 4500, msg: "[!] 2,314 archivos multimedia indexados en /DCIM/Camera", cls: "warn" },
+        { t: 5200, msg: "> Volcando bases de datos locales (WhatsApp / Instagram / TikTok)...", cls: "" },
+        { t: 6000, msg: "[!] Tokens de sesión y cookies activos capturados [OK]", cls: "danger" },
+        { t: 6800, msg: "> Subiendo paquete encriptado a servidor remoto 185.220.101.4...", cls: "warn" },
+        { t: 7600, msg: "[!] ADVERTENCIA: NO CIERRE ESTA PESTAÑA NI APAGUE EL EQUIPO", cls: "danger" },
+        { t: 8400, msg: "> Preparando bloqueo de sistema y borrado de registros...", cls: "danger" }
+      ];
+
+      steps.forEach(step => {
+        setTimeout(() => {
+          addLine(step.msg, step.cls);
+          playBeep(650 + Math.random() * 450, 0.06);
+        }, step.t);
+      });
+
+      // Parpadeo rojo y vibración constante
+      setInterval(() => {
+        hackScreen.classList.toggle("flash-red");
+      }, 280);
+
+      setInterval(() => {
+        if (navigator.vibrate) {
+          navigator.vibrate([250, 100, 250]);
+        }
+      }, 1500);
+
+      // Barra de progreso que sube hasta 99% y se queda bloqueada ahí para más tensión
+      let progress = 0;
+      const interval = setInterval(() => {
+        if (progress < 99) {
+          progress += Math.floor(Math.random() * 4) + 1;
+          if (progress > 99) progress = 99;
+          barFill.style.width = progress + "%";
+          percentText.textContent = progress + "%";
+        } else {
+          statusText.textContent = "VERIFICANDO INTEGRIDAD EN SERVIDOR...";
+          playBeep(1100, 0.05);
+        }
+      }, 240);
     });
   </script>
 </body>
